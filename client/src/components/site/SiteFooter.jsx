@@ -6,6 +6,14 @@ import {
   LuMail,
   LuMapPin,
 } from "react-icons/lu";
+import {
+  FaFacebookF,
+  FaInstagram,
+  FaLinkedinIn,
+  FaWhatsapp,
+  FaXTwitter,
+  FaYoutube,
+} from "react-icons/fa6";
 import { BRAND } from "../../lib/brand";
 import { SITE_IMAGES } from "../../lib/siteImages";
 import { BrandMark } from "./BrandMark";
@@ -66,6 +74,7 @@ export function SiteFooter() {
               <LuMapPin className="text-[#4CAF50]" aria-hidden /> {LOCATION}
             </li>
           </ul>
+          <SocialLinks className="mt-6" />
         </div>
       </div>
 
@@ -80,6 +89,46 @@ export function SiteFooter() {
         </div>
       </div>
     </footer>
+  );
+}
+
+// Social media profiles shown in the footer.
+// Replace each URL with your real profile link; remove a line to hide that icon.
+const SOCIAL_LINKS = [
+  { label: "Instagram", url: "https://www.instagram.com/abaccotechnology", Icon: FaInstagram },
+  { label: "LinkedIn", url: "https://www.linkedin.com/company/abacco-technology", Icon: FaLinkedinIn },
+  { label: "YouTube", url: "https://www.youtube.com/@abaccotechnology", Icon: FaYoutube },
+  { label: "WhatsApp", url: "https://wa.me/919972452044", Icon: FaWhatsapp },
+];
+
+/** Round social media icon buttons. */
+function SocialLinks({ className = "" }) {
+  const links = SOCIAL_LINKS.filter((s) => s.url);
+  if (!links.length) return null;
+  return (
+    <div className={className}>
+      <p className="text-xs font-bold uppercase tracking-wider text-white/50">
+        Follow us
+      </p>
+      <ul className="mt-3 flex flex-wrap gap-2.5">
+        {links.map(({ label, url, Icon }) => {
+          return (
+            <li key={label}>
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={label}
+                title={label}
+                className="grid h-9 w-9 place-items-center rounded-full border border-white/15 bg-white/5 text-white/70 transition hover:-translate-y-0.5 hover:border-[#4CAF50] hover:bg-[#4CAF50] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4CAF50]"
+              >
+                <Icon size={15} aria-hidden />
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
