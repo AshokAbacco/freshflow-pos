@@ -1,4 +1,6 @@
 import bcrypt from "bcryptjs";
+import { describeSubscription } from "../services/billing.service.js";
+import { getGraceDays } from "../services/platform-settings.service.js";
 import { randomBytes } from "node:crypto";
 import rateLimit from "express-rate-limit";
 import { Router } from "express";
@@ -183,7 +185,15 @@ router.post(
         name: organization.name,
         slug: organization.slug,
       },
-      subscription: organization.subscription ?? null,
+      // The described shape, not the raw row: the banner and the entitlement guard read
+      // `state` and `canWrite`, and a freshly signed-up store was getting neither.
+      subscription: organization.subscription
+        ? describeSubscription(
+            organization.subscription,
+            1,
+            await getGraceDays(),
+          )
+        : null,
       // Shown on the sign-up success screen.
       setup: {
         categories: catalog.categoriesCreated,

@@ -1,27 +1,85 @@
-import { useState } from "react";
-import { LuChevronRight, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
+import { useMemo, useState } from "react";
+import {
+  LuChevronRight,
+  LuPencil,
+  LuPlus,
+  LuSearch,
+  LuTrash2,
+} from "react-icons/lu";
+import { firstEmoji, searchIcons } from "../../lib/categoryIcons";
 import { api, errorMessage } from "../../lib/api";
 import { toast } from "../../store/toastStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { EmptyState } from "../ui/States";
 
-const SUGGESTED_ICONS = [
-  "🥩",
-  "🐟",
-  "🍗",
-  "🥦",
-  "🍎",
-  "🥛",
-  "🍞",
-  "🌾",
-  "🥤",
-  "🧴",
-  "🧹",
-  "✏️",
-  "🧊",
-  "🍫",
-];
+/* ==============================================
+   Icon picker
+   ==============================================
+   The list lives in lib/categoryIcons.js so the icons can be changed without
+   touching this screen. The field above it stays free text: anything the
+   shop can type or paste is allowed, whether it is in the list or not.
+   ============================================== */
+function IconPicker({ value, onPick }) {
+  const [query, setQuery] = useState("");
+  const groups = useMemo(() => searchIcons(query), [query]);
+  const count = groups.reduce((n, g) => n + g.items.length, 0);
+
+  return (
+    <div className="mt-2 rounded-xl border border-slate-200">
+      <div className="relative border-b border-slate-100 p-2">
+        <LuSearch
+          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+          aria-hidden
+        />
+        <input
+          type="search"
+          className="field h-9 pl-9"
+          placeholder="Search icons — milk, dal, soap…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search icons"
+        />
+      </div>
+
+      <div className="scroll-thin max-h-56 overflow-y-auto p-2">
+        {count === 0 ? (
+          <p className="px-1 py-6 text-center text-desc text-slate-500">
+            No icon for “{query}”. You can still type or paste any emoji into
+            the box above.
+          </p>
+        ) : (
+          groups.map((g) => (
+            <div key={g.group} className="mb-2 last:mb-0">
+              <p className="px-1 pb-1 text-desc font-semibold text-slate-500">
+                {g.group}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {g.items.map(({ e, k }) => (
+                  <button
+                    key={e}
+                    type="button"
+                    onClick={() => onPick(e)}
+                    className={`grid h-9 w-9 place-items-center rounded-xl text-h2 transition ${
+                      value === e
+                        ? "bg-brand-50 ring-2 ring-brand"
+                        : "bg-[#F8F4EE] hover:bg-[#F1ECE4]"
+                    }`}
+                    aria-label={`Use ${e} — ${k.split(" ")[0]}`}
+                    aria-pressed={value === e}
+                    title={k}
+                  >
+                    {e}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
 
 function CategoryForm({
   open,
@@ -113,26 +171,23 @@ function CategoryForm({
           <label htmlFor="cat-icon" className="label">
             Icon shown on the register
           </label>
+          {/*
+           * firstEmoji, not slice(0, 4): an emoji is often several code units
+           * joined together -- 🧑‍🍳 is five -- and cutting at four stored half
+           * a character that renders as a box.
+           */}
           <input
             id="cat-icon"
             className="field"
             value={icon}
-            onChange={(e) => setIcon(e.target.value.slice(0, 4))}
-            placeholder="🥩"
+            onChange={(e) => setIcon(firstEmoji(e.target.value))}
+            placeholder="emoji or text"
+            aria-describedby="cat-icon-help"
           />
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {SUGGESTED_ICONS.map((emoji) => (
-              <button
-                key={emoji}
-                type="button"
-                onClick={() => setIcon(emoji)}
-                className={`grid h-9 w-9 place-items-center rounded-xl text-h2 transition ${icon === emoji ? "bg-brand-50 ring-2 ring-brand" : "bg-[#F8F4EE] hover:bg-[#F1ECE4]"}`}
-                aria-label={`Use ${emoji}`}
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
+          <p id="cat-icon-help" className="mt-1 text-desc text-slate-500">
+            Pick one below, or type any emoji here.
+          </p>
+          <IconPicker value={icon} onPick={setIcon} />
         </div>
         <div>
           <label htmlFor="cat-parent" className="label">
