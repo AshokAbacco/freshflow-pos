@@ -10,6 +10,7 @@ import {
 import { signToken } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { createOrganization } from "../services/organization.service.js";
+import { getGraceDays } from "../services/platform-settings.service.js";
 import { describeSubscription } from "../services/billing.service.js";
 import { asyncHandler, HttpError } from "../utils/http.js";
 import { publicUser } from "../utils/serialize.js";
@@ -87,7 +88,7 @@ router.post(
         name: organization.name,
         slug: organization.slug,
       },
-      subscription: describeSubscription(subscription, 1),
+      subscription: describeSubscription(subscription, 1, await getGraceDays()),
     });
   }),
 );
