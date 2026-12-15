@@ -11,6 +11,7 @@ import {
   LuStore,
   LuUndo2,
   LuWifiOff,
+  LuYoutube,
 } from "react-icons/lu";
 import { SiteLayout } from "../components/site/SiteFooter";
 import { BRAND } from "../lib/brand";
@@ -348,6 +349,18 @@ function Hero() {
                 <span className="text-sm font-bold">Features</span>
               </span>
             </Link>
+            <a
+              href="https://www.youtube.com/watch?v=NMQwJwX7mLI"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-3 rounded-md border border-gray-300 bg-white px-5 py-2.5 text-gray-900 transition hover:border-red-600 hover:text-red-600"
+            >
+              <LuYoutube size={20} className="text-red-600" aria-hidden />
+              <span className="flex flex-col leading-tight">
+                <span className="text-[11px] opacity-75">Watch the</span>
+                <span className="text-sm font-bold">Demo</span>
+              </span>
+            </a>
           </div>
         </div>
 

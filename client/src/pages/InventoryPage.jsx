@@ -7,6 +7,7 @@ import {
   LuPencil,
   LuSearch,
   LuBoxes,
+  LuYoutube,
 } from "react-icons/lu";
 import { SyncPill } from "../components/layout/AppShell";
 import { CategoryManager } from "../components/admin/CategoryManager";
@@ -143,6 +144,17 @@ export default function InventoryPage() {
             <LuScanBarcode aria-hidden />
             <span className="hidden lg:inline">Scanner</span>
           </Button>
+          <a
+            href="https://www.youtube.com/watch?v=nG_NKcLsJ7I"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Video: how to add products Description"
+            aria-label="Watch video: how to add products"
+            className="inline-flex h-10 shrink-0 select-none items-center justify-center gap-1.5 rounded-xl border border-surface-line bg-white px-3.5 text-body font-bold text-ink-soft transition-colors hover:bg-surface-sunk active:bg-surface-line"
+          >
+            <LuYoutube className="text-red-600" aria-hidden />{" "}
+            <span className="hidden md:inline">How to add</span>
+          </a>
         </div>
 
         {unknownScan ? (
