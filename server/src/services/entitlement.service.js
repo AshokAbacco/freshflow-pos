@@ -21,6 +21,12 @@ export const STATES = Object.freeze({
   ACTIVE: "ACTIVE",
   PAST_DUE: "PAST_DUE",
   GRACE_PERIOD: "GRACE_PERIOD",
+  /**
+   * Grace is over, but the store has not used up its last allowance of bills. The till still
+   * works; it is counting down. Deliberately not a stored SubscriptionStatus -- see
+   * statusForState -- because it depends on how much the store has billed, not only on time.
+   */
+  LIMITED: "LIMITED",
   EXPIRED: "EXPIRED",
   SUSPENDED: "SUSPENDED",
   CANCELLED: "CANCELLED",
@@ -32,9 +38,18 @@ const WRITABLE = new Set([
   STATES.ACTIVE,
   STATES.PAST_DUE,
   STATES.GRACE_PERIOD,
+  STATES.LIMITED,
 ]);
 
 export const DEFAULT_GRACE_DAYS = 7;
+
+/**
+ * Bills a store may still take after its grace period runs out, across the whole store -- every
+ * till, every cashier, manager and admin draw on the same allowance. It exists so a shop that
+ * lapses mid-trade is not stopped dead with customers at the counter; it is small enough that
+ * carrying on without paying is not an option.
+ */
+export const DEFAULT_POST_GRACE_INVOICES = 20;
 
 const DAY_MS = 86_400_000;
 
@@ -73,6 +88,9 @@ export function evaluateEntitlement(
   const plan = options.resolvePlan
     ? options.resolvePlan(subscription)
     : emptyPlan(subscription);
+  const allowance = Number.isFinite(options.postGraceInvoices)
+    ? Math.max(0, Math.trunc(options.postGraceInvoices))
+    : DEFAULT_POST_GRACE_INVOICES;
 
   const base = {
     plan: plan.plan ?? subscription?.plan ?? null,
@@ -83,6 +101,10 @@ export function evaluateEntitlement(
     trialEndsAt: toDate(subscription?.trialEndsAt),
     graceEndsAt: null,
     daysLeft: null,
+    /* Only meaningful once grace has run out; null everywhere else. */
+    invoiceAllowance: null,
+    invoicesUsed: null,
+    invoicesLeft: null,
   };
 
   // A store with no subscription row at all has never started a trial. Treat it as expired
@@ -150,11 +172,70 @@ export function evaluateEntitlement(
     );
   }
 
-  return decide(STATES.EXPIRED, "This store’s subscription has ended.", {
-    ...base,
-    graceEndsAt,
-    daysLeft: 0,
-  });
+  /*
+   * Grace is over. The store gets a last, fixed number of bills before the till stops.
+   *
+   * The stored counter is trusted only while its anchor still matches the moment this period
+   * lapsed. Anchoring to the lapse rather than to the end of grace means changing the grace
+   * setting in the panel does not hand every lapsed store a fresh allowance -- and a store that
+   * renews and later lapses again gets a new anchor, so the count restarts without anyone
+   * having to remember to reset it. A missed reset cannot silently cost a shop its allowance.
+   */
+  const used = countForAnchor(subscription, lapsedAt);
+  const left = Math.max(0, allowance - used);
+
+  if (left > 0) {
+    return decide(
+      STATES.LIMITED,
+      `This store’s subscription has ended. ${left} of ${allowance} remaining bills.`,
+      {
+        ...base,
+        graceEndsAt,
+        daysLeft: 0,
+        invoiceAllowance: allowance,
+        invoicesUsed: used,
+        invoicesLeft: left,
+      },
+    );
+  }
+
+  return decide(
+    STATES.EXPIRED,
+    "This store’s subscription has ended and its remaining bills are used up.",
+    {
+      ...base,
+      graceEndsAt,
+      daysLeft: 0,
+      invoiceAllowance: allowance,
+      invoicesUsed: used,
+      invoicesLeft: 0,
+    },
+  );
+}
+
+/**
+ * How many post-grace bills count against the current lapse.
+ *
+ * A counter left over from an earlier lapse is ignored rather than carried forward, which is
+ * what makes the reset on renewal unnecessary.
+ */
+export function countForAnchor(subscription, lapsedAt) {
+  const anchor = toDate(subscription?.lapsedInvoiceAnchor);
+  const lapse = toDate(lapsedAt);
+  if (!anchor || !lapse || Number.isNaN(+anchor) || Number.isNaN(+lapse))
+    return 0;
+  if (+anchor !== +lapse) return 0;
+  const n = Number(subscription?.lapsedInvoiceCount ?? 0);
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
+}
+
+/** The moment a subscription's paid time ran out — the anchor the allowance counts against. */
+export function lapseAnchor(subscription) {
+  return (
+    toDate(subscription?.currentPeriodEnd) ??
+    toDate(subscription?.trialEndsAt) ??
+    null
+  );
 }
 
 function decide(state, reason, rest) {
@@ -189,6 +270,11 @@ export function statusForState(state) {
       return "PAST_DUE";
     case STATES.GRACE_PERIOD:
       return "GRACE_PERIOD";
+    // No LIMITED value in the stored enum: the column is for reporting and LIMITED depends on
+    // how much the store has billed, which the hourly job has no reason to chase. Anything
+    // that needs the real answer calls evaluateEntitlement.
+    case STATES.LIMITED:
+      return "EXPIRED";
     case STATES.EXPIRED:
       return "EXPIRED";
     case STATES.SUSPENDED:
@@ -252,14 +338,26 @@ export function isInactive(organization, now = new Date(), thresholdDays = 14) {
 export function entitlementStateSql({
   sub = "s",
   graceDays = DEFAULT_GRACE_DAYS,
+  postGraceInvoices = DEFAULT_POST_GRACE_INVOICES,
   now = "NOW()",
 } = {}) {
   const days = Number.isFinite(graceDays)
     ? Math.max(0, Math.trunc(graceDays))
     : DEFAULT_GRACE_DAYS;
-  // `days` is coerced to an integer above, so it is safe to inline; every other value here is
-  // a column name from this function's own options.
-  const graceEnd = `COALESCE(${sub}.grace_ends_at, COALESCE(${sub}.current_period_end, ${sub}.trial_ends_at) + INTERVAL '${days} days')`;
+  const allowance = Number.isFinite(postGraceInvoices)
+    ? Math.max(0, Math.trunc(postGraceInvoices))
+    : DEFAULT_POST_GRACE_INVOICES;
+  // `days` and `allowance` are coerced to integers above, so they are safe to inline; every
+  // other value here is a column name from this function's own options.
+  const lapsedAt = `COALESCE(${sub}.current_period_end, ${sub}.trial_ends_at)`;
+  const graceEnd = `COALESCE(${sub}.grace_ends_at, ${lapsedAt} + INTERVAL '${days} days')`;
+  // The twin of countForAnchor: a counter whose anchor no longer matches this lapse is stale
+  // and counts as nothing.
+  const used = `CASE WHEN ${sub}.lapsed_invoice_anchor IS NOT NULL
+                      AND ${lapsedAt} IS NOT NULL
+                      AND ${sub}.lapsed_invoice_anchor = ${lapsedAt}
+                     THEN GREATEST(COALESCE(${sub}.lapsed_invoice_count, 0), 0)
+                     ELSE 0 END`;
 
   return `CASE
     WHEN ${sub}.id IS NULL THEN '${STATES.EXPIRED}'
@@ -269,6 +367,7 @@ export function entitlementStateSql({
     WHEN ${sub}.current_period_end > ${now} AND ${sub}.status = 'PAST_DUE' THEN '${STATES.PAST_DUE}'
     WHEN ${sub}.current_period_end > ${now} THEN '${STATES.ACTIVE}'
     WHEN ${graceEnd} > ${now} THEN '${STATES.GRACE_PERIOD}'
+    WHEN ${allowance} - (${used}) > 0 THEN '${STATES.LIMITED}'
     ELSE '${STATES.EXPIRED}'
   END`;
 }

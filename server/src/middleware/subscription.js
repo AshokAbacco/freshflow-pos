@@ -26,6 +26,17 @@ import { HttpError } from "../utils/http.js";
  * tills actually do.
  */
 
+/** Everything the client needs to render the right banner and route the user. */
+function entitlementPayload(e) {
+  return {
+    state: e.state,
+    daysLeft: e.daysLeft ?? null,
+    graceEndsAt: e.graceEndsAt ?? null,
+    invoiceAllowance: e.invoiceAllowance ?? null,
+    invoicesLeft: e.invoicesLeft ?? null,
+  };
+}
+
 const MESSAGES = {
   [STATES.SUSPENDED]: {
     admin:
@@ -40,9 +51,10 @@ const MESSAGES = {
       "This store’s subscription was cancelled. Ask the store admin to renew it.",
   },
   [STATES.EXPIRED]: {
-    admin: "Your subscription has ended. Choose a plan in Billing to carry on.",
+    admin:
+      "Your subscription has ended and the last bills are used up. Renew in Billing to carry on.",
     staff:
-      "This store’s subscription has ended. Ask the store admin to renew it.",
+      "This store’s subscription has ended and the last bills are used up. Ask the store admin to renew it.",
   },
 };
 
@@ -74,7 +86,50 @@ export async function requireActiveSubscription(req, _res, next) {
         entitlement.state === STATES.SUSPENDED
           ? "STORE_SUSPENDED"
           : "SUBSCRIPTION_REQUIRED",
-        { state: entitlement.state },
+        entitlementPayload(entitlement),
+      ),
+    );
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * The last step of the ladder: once a store has used its post-grace allowance, close the shop
+ * floor as well as the till.
+ *
+ * `requireActiveSubscription` above guards writes. This guards reading the working screens too
+ * -- the catalogue, the ledger, reports, staff -- so an unpaid store is left with one thing it
+ * can do, which is renew. Billing, signing in, settings and notifications stay reachable on
+ * purpose: taking those away would leave nowhere to pay from.
+ *
+ * It is deliberately narrower than it sounds. A store in its grace period, or still working
+ * through its last allowance, passes straight through; only a hard EXPIRED, SUSPENDED or
+ * CANCELLED is stopped.
+ */
+export async function requireNotBlocked(req, _res, next) {
+  try {
+    const graceDays = await getGraceDays();
+    const entitlement = evaluateEntitlement(
+      req.organization,
+      req.subscription,
+      new Date(),
+      { graceDays },
+    );
+    req.entitlement = entitlement;
+    if (entitlement.canWrite) return next();
+
+    const isAdmin = req.user?.role === "ADMIN";
+    const copy = MESSAGES[entitlement.state] ?? MESSAGES[STATES.EXPIRED];
+
+    return next(
+      new HttpError(
+        402,
+        isAdmin ? copy.admin : copy.staff,
+        entitlement.state === STATES.SUSPENDED
+          ? "STORE_SUSPENDED"
+          : "SUBSCRIPTION_REQUIRED",
+        entitlementPayload(entitlement),
       ),
     );
   } catch (err) {

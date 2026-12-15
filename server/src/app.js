@@ -7,6 +7,7 @@ import morgan from "morgan";
 import { env } from "./config/env.js";
 import { prisma } from "./lib/prisma.js";
 import { authenticate } from "./middleware/auth.js";
+import { requireNotBlocked } from "./middleware/subscription.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
 
 import authRoutes from "./routes/auth.routes.js";
@@ -171,15 +172,24 @@ export function createApp() {
   // Everything below requires a valid store session.
   api.use(authenticate);
 
+  // Left reachable whatever the subscription says, so a store that owes money can still
+  // sign in, read its notices and find its way to Billing.
   api.use("/settings", settingsRoutes);
+  api.use("/notifications", notificationRoutes);
+
+  // ============================================
+  // THE SHOP FLOOR
+  // ============================================
+  // Closed once a store has used the last of its post-grace bills. Until then -- in grace, or
+  // working through the allowance -- this passes straight through and the till behaves
+  // normally. Writes are additionally gated per route by requireActiveSubscription.
+  api.use(requireNotBlocked);
+
   api.use("/categories", categoryRoutes);
   api.use("/products", productRoutes);
   api.use("/transactions", transactionRoutes);
   api.use("/reports", reportRoutes);
   api.use("/users", userRoutes);
-
-  // Notifications
-  api.use("/notifications", notificationRoutes);
 
   // ============================================
   // PLATFORM ADMIN ROUTES

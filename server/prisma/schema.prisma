@@ -116,6 +116,12 @@ model Subscription {
   lastPaymentAt     DateTime?          @map("last_payment_at")
   /// End of the grace window after a lapse; overrides the platform default when set
   graceEndsAt       DateTime?          @map("grace_ends_at")
+  /// Bills taken since grace ran out, across the whole store. Counts toward the final
+  /// allowance; see entitlement.service.js.
+  lapsedInvoiceCount  Int              @default(0) @map("lapsed_invoice_count")
+  /// Which lapse the count above belongs to (the period end that ran out). A count whose
+  /// anchor no longer matches is stale and ignored, so renewing needs no reset.
+  lapsedInvoiceAnchor DateTime?        @map("lapsed_invoice_anchor")
   suspendedAt       DateTime?          @map("suspended_at")
   suspendedReason   String?            @map("suspended_reason")
   cancelledAt       DateTime?          @map("cancelled_at")

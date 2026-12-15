@@ -9,8 +9,8 @@ import {
   TRIAL_DAYS,
   TRIAL_SEATS,
 } from "../config/plans.js";
-import { getPlans, quoteFor } from "./plan-catalogue.service.js";
 import { evaluateEntitlement } from "./entitlement.service.js";
+import { getPlans, quoteFor } from "./plan-catalogue.service.js";
 import { prisma } from "../lib/prisma.js";
 import { invalidateOrganizationCache } from "../middleware/auth.js";
 import { HttpError } from "../utils/http.js";
@@ -169,13 +169,34 @@ export function subscriptionActive(subscription) {
   return evaluateEntitlement(null, subscription, new Date()).canWrite;
 }
 
-export function describeSubscription(subscription, seatsUsed) {
+/**
+ * What the shop is told about its own subscription.
+ *
+ * The entitlement is evaluated here rather than worked out again from dates, because this used
+ * to be a third copy of the rule and it disagreed with the other two: it assumed the default
+ * grace window while the till asked the platform setting, so on the day a shop's grace ran out
+ * the banner and the register could say different things.
+ *
+ * @param {number} [graceDays] from platform settings; callers that have it should pass it
+ */
+export function describeSubscription(subscription, seatsUsed, graceDays) {
   const until =
     subscription?.currentPeriodEnd ?? subscription?.trialEndsAt ?? null;
+  const entitlement = evaluateEntitlement(null, subscription, new Date(), {
+    ...(Number.isFinite(graceDays) ? { graceDays } : {}),
+  });
   const daysLeft = until
     ? Math.ceil((new Date(until).getTime() - Date.now()) / 86_400_000)
     : 0;
   return {
+    /* The ladder the shop is on, and how much room is left on this rung. */
+    state: entitlement.state,
+    canWrite: entitlement.canWrite,
+    graceEndsAt: entitlement.graceEndsAt,
+    graceDaysLeft:
+      entitlement.state === "GRACE_PERIOD" ? entitlement.daysLeft : null,
+    invoiceAllowance: entitlement.invoiceAllowance,
+    invoicesLeft: entitlement.invoicesLeft,
     plan: subscription?.plan ?? "TRIAL",
     planName:
       subscription?.plan === "TRIAL"

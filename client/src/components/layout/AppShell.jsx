@@ -1,5 +1,11 @@
 import { Suspense, useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import {
+  NavLink,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import {
   LuChartColumn,
   LuCreditCard,
@@ -10,6 +16,7 @@ import {
   LuScanBarcode,
   LuSettings,
   LuShoppingCart,
+  LuLock,
   LuX,
 } from "react-icons/lu";
 import { BRAND } from "../../lib/brand";
@@ -120,6 +127,25 @@ export function AppShell() {
    */
   const onTill = location.pathname.replace(/\/+$/, "") === "/app";
 
+  /*
+   * The last rung: the store has used the bills it had left, so the shop floor closes and the
+   * only thing still worth doing is paying. The API enforces this too -- this is so the person
+   * meets an explanation rather than a screen of failed requests.
+   *
+   * Billing and notifications stay open on purpose. Sending someone to a locked screen with no
+   * way to pay from it would be a trap, and the notice they need to read may be the one
+   * telling them why.
+   */
+  const subscription = useAuthStore((s) => s.subscription);
+  const blocked = subscription?.canWrite === false;
+  const here = location.pathname.replace(/\/+$/, "");
+  const allowedWhileBlocked =
+    here === "/app/billing" || here === "/app/notifications";
+
+  // An admin has somewhere to go, so send them rather than explaining twice.
+  const bounceToBilling =
+    blocked && !allowedWhileBlocked && user?.role === "ADMIN";
+
   // Leaving the till (or moving anywhere) closes the drawer behind you.
   useEffect(() => setNavOpen(false), [location.pathname]);
 
@@ -127,6 +153,8 @@ export function AppShell() {
     logout();
     navigate("/login", { replace: true });
   };
+
+  if (bounceToBilling) return <Navigate to="/app/billing" replace />;
 
   return (
     <div className="flex h-[100dvh] bg-[#F8F4EE]">
@@ -222,13 +250,17 @@ export function AppShell() {
         <div className="min-h-0 flex-1">
           <ErrorBoundary resetKey={location.pathname}>
             <Suspense fallback={<Spinner />}>
-              <Outlet
-                context={{
-                  openSync: () => setSyncOpen(true),
-                  openNav: () => setNavOpen(true),
-                  signOut,
-                }}
-              />
+              {blocked && !allowedWhileBlocked ? (
+                <BlockedNotice isAdmin={user?.role === "ADMIN"} />
+              ) : (
+                <Outlet
+                  context={{
+                    openSync: () => setSyncOpen(true),
+                    openNav: () => setNavOpen(true),
+                    signOut,
+                  }}
+                />
+              )}
             </Suspense>
           </ErrorBoundary>
         </div>
@@ -527,6 +559,44 @@ function NavDrawer({
             Sign out
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* =========================================================
+   Blocked notice
+   What a cashier sees once the store's last bills are used
+   up. Admins are sent to Billing instead, since they can
+   actually do something about it.
+   ========================================================= */
+function BlockedNotice({ isAdmin }) {
+  return (
+    <div className="grid h-full place-items-center p-6">
+      <div className="max-w-sm text-center">
+        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-rose-50 text-rose-600">
+          <LuLock size={22} aria-hidden />
+        </div>
+        <h1 className="text-h1 font-extrabold text-gray-900">
+          The register is closed
+        </h1>
+        <p className="mt-2 text-desc text-ink-muted">
+          This store’s plan ended and the last bills have been used. Nothing has
+          been lost — every bill already taken is saved, and the register comes
+          straight back once the plan is renewed.
+        </p>
+        {isAdmin ? (
+          <NavLink
+            to="/app/billing"
+            className="mt-5 inline-flex h-11 items-center rounded-xl bg-brand px-5 font-bold text-ink hover:bg-brand-600"
+          >
+            Renew the plan
+          </NavLink>
+        ) : (
+          <p className="mt-5 text-desc font-semibold text-gray-900">
+            Ask the store admin to renew it.
+          </p>
+        )}
       </div>
     </div>
   );
