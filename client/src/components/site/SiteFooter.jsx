@@ -5,6 +5,7 @@ import {
   LuLeaf,
   LuMail,
   LuMapPin,
+  LuPhone,
 } from "react-icons/lu";
 import {
   FaFacebookF,
@@ -19,6 +20,10 @@ import { SITE_IMAGES } from "../../lib/siteImages";
 import { BrandMark } from "./BrandMark";
 import { LOCATION, SITE_LINKS, SiteHeader, SUPPORT_EMAIL } from "./SiteHeader";
 import { Eyebrow, Photo, SITE_STYLES, useRevealRoot } from "./theme";
+
+// Contact phone shown in the footer. Change the number here (digits only for the link).
+const SUPPORT_PHONE = "+91 99724 52044";
+const SUPPORT_PHONE_HREF = "tel:+919972452044";
 
 export function SiteFooter() {
   const year = new Date().getFullYear();
@@ -70,6 +75,15 @@ export function SiteFooter() {
                 {SUPPORT_EMAIL}
               </a>
             </li>
+            <li>
+              <a
+                href={SUPPORT_PHONE_HREF}
+                className="inline-flex items-center gap-2 hover:text-white"
+              >
+                <LuPhone className="text-[#4CAF50]" aria-hidden />{" "}
+                {SUPPORT_PHONE}
+              </a>
+            </li>
             <li className="inline-flex items-center gap-2">
               <LuMapPin className="text-[#4CAF50]" aria-hidden /> {LOCATION}
             </li>
@@ -96,7 +110,7 @@ export function SiteFooter() {
 // Replace each URL with your real profile link; remove a line to hide that icon.
 const SOCIAL_LINKS = [
   { label: "Instagram", url: "https://www.instagram.com/abaccotechnology", Icon: FaInstagram },
-  { label: "LinkedIn", url: "https://www.linkedin.com/company/abacco-technology", Icon: FaLinkedinIn },
+  { label: "LinkedIn", url: "https://www.linkedin.com/company/abaccotechnology/about/?viewAsMember=true", Icon: FaLinkedinIn },
   { label: "YouTube", url: "https://www.youtube.com/@abaccotechnology", Icon: FaYoutube },
   { label: "WhatsApp", url: "https://wa.me/919972452044", Icon: FaWhatsapp },
 ];
